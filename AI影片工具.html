@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 影片自動剪輯工具</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#181b24; --card2:#1f2330; --line:#2a2f3d;
+    --txt:#e8eaf0; --mut:#9aa3b2; --accent:#6c8cff; --accent2:#8a6cff;
+    --ok:#36d399; --warn:#ffb454; --err:#ff5d6c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(160deg,#0f1117,#141826);color:var(--txt);
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC","Segoe UI",sans-serif;
+    line-height:1.6;padding:24px;}
+  .wrap{max-width:980px;margin:0 auto;}
+  h1{font-size:24px;margin:0 0 4px;}
+  h1 .badge{font-size:12px;background:var(--accent);color:#fff;padding:2px 8px;border-radius:20px;vertical-align:middle;margin-left:8px;}
+  .sub{color:var(--mut);font-size:14px;margin-bottom:20px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;}
+  .card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px;}
+  .card h2 .n{background:var(--accent2);color:#fff;width:22px;height:22px;border-radius:50%;
+    display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none;}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--mut);
+    cursor:pointer;transition:.15s;background:var(--card2);}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--txt);background:#222843;}
+  .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;}
+  .thumb{position:relative;width:88px;height:88px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#000;}
+  .thumb img,.thumb video{width:100%;height:100%;object-fit:cover;}
+  .thumb .idx{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.65);font-size:11px;padding:1px 6px;border-radius:10px;}
+  .thumb .del{position:absolute;right:4px;top:4px;background:rgba(0,0,0,.65);border:none;color:#fff;
+    width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:13px;line-height:1;}
+  .thumb .mv{position:absolute;bottom:4px;width:100%;display:flex;justify-content:space-between;padding:0 4px;}
+  .thumb .mv button{background:rgba(0,0,0,.6);border:none;color:#fff;border-radius:6px;cursor:pointer;font-size:12px;padding:1px 5px;}
+  .row{display:flex;flex-wrap:wrap;gap:10px;}
+  .opt{flex:1;min-width:120px;}
+  .seg{display:flex;gap:8px;flex-wrap:wrap;}
+  .seg label{flex:1;min-width:80px;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px;
+    cursor:pointer;background:var(--card2);transition:.15s;font-size:14px;}
+  .seg input{display:none;}
+  .seg input:checked + span{font-weight:700;}
+  .seg label:has(input:checked){border-color:var(--accent);background:#243056;color:#fff;}
+  label.fld{display:block;font-size:13px;color:var(--mut);margin:0 0 6px;}
+  textarea,select,input[type=range],input[type=number]{width:100%;background:var(--card2);border:1px solid var(--line);
+    color:var(--txt);border-radius:10px;padding:10px;font:inherit;}
+  input[type=color]{width:100%;height:42px;padding:4px;background:var(--card2);border:1px solid var(--line);border-radius:10px;cursor:pointer;}
+  details.substyle summary{list-style:none;}
+  details.substyle summary::-webkit-details-marker{display:none;}
+  textarea{min-height:120px;resize:vertical;}
+  .hint{font-size:12px;color:var(--mut);margin-top:6px;}
+  .switch{display:flex;align-items:center;gap:10px;margin-bottom:8px;cursor:pointer;}
+  .switch input{width:42px;height:24px;appearance:none;background:var(--line);border-radius:20px;position:relative;cursor:pointer;transition:.15s;flex:none;}
+  .switch input:checked{background:var(--accent);}
+  .switch input::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;background:#fff;border-radius:50%;transition:.15s;}
+  .switch input:checked::after{left:20px;}
+  .filebtn{display:inline-block;margin-top:8px;padding:8px 14px;background:var(--card2);border:1px solid var(--line);
+    border-radius:8px;cursor:pointer;font-size:13px;}
+  .filebtn:hover{border-color:var(--accent);}
+  .go{width:100%;padding:16px;border:none;border-radius:12px;font-size:17px;font-weight:700;color:#fff;cursor:pointer;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));}
+  .go:disabled{opacity:.5;cursor:not-allowed;}
+  .progress{margin-top:14px;display:none;}
+  .bar{height:10px;background:var(--card2);border-radius:10px;overflow:hidden;border:1px solid var(--line);}
+  .bar > div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:.2s;}
+  .status{font-size:13px;color:var(--mut);margin-top:8px;min-height:20px;}
+  .logbox{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#6f7787;background:#0c0e15;
+    border:1px solid var(--line);border-radius:8px;padding:8px;height:90px;overflow:auto;margin-top:8px;white-space:pre-wrap;display:none;}
+  .result{display:none;margin-top:8px;text-align:center;}
+  .result video{max-width:100%;max-height:60vh;border-radius:12px;border:1px solid var(--line);background:#000;}
+  .dl{display:inline-block;margin-top:12px;padding:12px 22px;background:var(--ok);color:#04211a;font-weight:700;
+    border-radius:10px;text-decoration:none;}
+  .note{font-size:12px;color:var(--warn);background:#2a2316;border:1px solid #4a3a1a;border-radius:8px;padding:8px 12px;margin-top:10px;}
+  .files-pill{font-size:12px;color:var(--mut);margin-left:6px;}
+  a{color:var(--accent);}
+  /* 裁剪彈窗 + 縮圖提示 */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;}
+  .modalbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:660px;width:100%;}
+  .modalbox video{width:100%;max-height:46vh;border-radius:10px;background:#000;}
+  .trimbar{position:relative;height:48px;margin:16px 0 10px;background:var(--card2);border-radius:10px;border:1px solid var(--line);touch-action:none;user-select:none;}
+  .trimsel{position:absolute;top:0;bottom:0;background:rgba(108,140,255,.28);border-left:3px solid var(--accent);border-right:3px solid var(--accent);pointer-events:none;}
+  .trimhandle{position:absolute;top:-3px;width:16px;height:54px;background:var(--accent);border-radius:6px;cursor:ew-resize;transform:translateX(-50%);box-shadow:0 1px 5px rgba(0,0,0,.6);}
+  .trimtimes{text-align:center;color:var(--txt);font-size:14px;}
+  .btn-ghost{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:11px 16px;cursor:pointer;font:inherit;}
+  .btn-ghost:hover{border-color:var(--accent);}
+  .thumb.isvideo{cursor:pointer;}
+  .thumb.isvideo .cut{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none;background:rgba(0,0,0,.12);}
+  .thumb.trimmed{outline:2px solid var(--accent);outline-offset:-2px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI 影片自動剪輯工具 <span class="badge">瀏覽器版</span></h1>
+  <div class="sub">上傳素材 → 選規格 → 貼字幕 → 一鍵生成。全程在你的瀏覽器裡完成,素材不會上傳到任何伺服器。</div>
+
+  <!-- 1. 素材 -->
+  <div class="card">
+    <h2><span class="n">1</span>上傳素材（圖片 / 影片）<span class="files-pill" id="cnt"></span></h2>
+    <div class="drop" id="drop">
+      把圖片或影片拖進來，或<b>點此選擇檔案</b><br>
+      <span class="hint">支援 JPG / PNG / MP4 / MOV。可多選，順序就是播放順序。</span>
+    </div>
+    <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>
+    <div class="thumbs" id="thumbs"></div>
+  </div>
+
+  <!-- 2. 規格 -->
+  <div class="card">
+    <h2><span class="n">2</span>影片規格</h2>
+    <div class="row">
+      <div class="opt">
+        <label class="fld">畫面比例</label>
+        <div class="seg" id="aspect">
+          <label><input type="radio" name="aspect" value="9:16" checked><span>📱 直式 9:16</span></label>
+          <label><input type="radio" name="aspect" value="16:9"><span>🖥️ 橫式 16:9</span></label>
+          <label><input type="radio" name="aspect" value="1:1"><span>⬛ 方形 1:1</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <div class="opt">
+        <label class="fld">影片總長度</label>
+        <div class="seg" id="dur">
+          <label><input type="radio" name="dur" value="30" checked><span>30 秒</span></label>
+          <label><input type="radio" name="dur" value="60"><span>60 秒</span></label>
+          <label><input type="radio" name="dur" value="90"><span>90 秒</span></label>
+          <label><input type="radio" name="dur" value="custom"><span>自訂</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <div class="opt">
+        <label class="fld">轉場效果</label>
+        <select id="trans">
+          <option value="fade">淡入淡出</option>
+          <option value="slideleft">向左滑動</option>
+          <option value="wipeleft">擦除</option>
+          <option value="dissolve">溶解</option>
+          <option value="circleopen">圓形開合</option>
+          <option value="random">隨機（每段不同）</option>
+        </select>
+      </div>
+      <div class="opt">
+        <label class="fld">畫質</label>
+        <select id="quality">
+          <option value="720">標準 720p（較快，建議）</option>
+          <option value="1080">高畫質 1080p（較慢、較吃記憶體）</option>
+        </select>
+      </div>
+      <div class="opt">
+        <label class="fld">圖片運鏡</label>
+        <select id="motion">
+          <option value="on">開啟（緩慢推近 Ken Burns）</option>
+          <option value="off">關閉（靜止）</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 字幕 -->
+  <div class="card">
+    <h2><span class="n">3</span>字幕</h2>
+    <label class="fld">字幕模式</label>
+    <select id="subMode" style="margin-bottom:12px;">
+      <option value="auto">自動：每個畫面一句（一行一句，依序顯示）</option>
+      <option value="timeline">自訂時間軸：指定第幾秒出現、停留幾秒</option>
+    </select>
+    <textarea id="subs"></textarea>
+    <div class="hint" id="hintAuto">一行一句字幕，依序顯示在每個畫面上。畫面數量 = 字幕行數 與 素材數量取較多者；素材會自動循環填滿，每段時間平均分配。留白則該段沒有字幕。</div>
+    <div class="hint" id="hintTimeline" style="display:none;">
+      每行格式：<b>時間&nbsp;&nbsp;字幕文字&nbsp;&nbsp;停留秒數</b>（用空白隔開；停留秒數可省略，省略時自動顯示到下一句出現）。<br>
+      時間可寫 <code>00:05</code> 或 <code>5</code>（秒）。例如：<br>
+      &nbsp;&nbsp;<code>00:02　早餐要均衡飲食　2.6</code><br>
+      &nbsp;&nbsp;<code>00:05　蔬菜水果蛋都吃　2.7</code><br>
+      此模式下，畫面只由你上傳的素材決定；字幕依你指定的時間出現，和畫面切換無關，一段影片裡可以跑好幾句。
+    </div>
+
+    <details class="substyle" style="margin-top:16px;">
+      <summary style="cursor:pointer;color:var(--accent);font-size:14px;">🎨 字幕樣式（點開可調顏色、邊框、底色）</summary>
+      <div class="row" style="margin-top:14px;">
+        <div class="opt"><label class="switch" style="margin:0;"><input type="checkbox" id="boxOn" checked> <span>顯示底色</span></label></div>
+        <div class="opt"><label class="fld">底色色號</label><input type="color" id="boxColor" value="#000000"></div>
+        <div class="opt"><label class="fld">底色透明度 <span id="boxAlphaLabel">55%</span></label><input type="range" id="boxAlpha" min="0" max="100" value="55"></div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div class="opt"><label class="fld">字體顏色</label><input type="color" id="fontColor" value="#ffffff"></div>
+        <div class="opt"><label class="fld">邊框顏色</label><input type="color" id="strokeColor" value="#000000"></div>
+        <div class="opt"><label class="fld">邊框粗細 <span id="strokeWLabel">14%</span></label><input type="range" id="strokeW" min="0" max="40" value="14"></div>
+      </div>
+      <div class="hint" style="margin-top:10px;">邊框粗細設 0 = 不要邊框；底色關掉 = 文字直接疊在畫面上（只靠邊框增加可讀性）。</div>
+    </details>
+  </div>
+
+  <!-- 4. 聲音 -->
+  <div class="card">
+    <h2><span class="n">4</span>聲音（可選）</h2>
+    <label class="switch"><input type="checkbox" id="musicOn"> <span>加入背景音樂</span></label>
+    <div id="musicBox" style="display:none;padding-left:52px;">
+      <span class="filebtn" id="musicBtn">選擇音樂檔（mp3 / wav）</span>
+      <span class="files-pill" id="musicName">尚未選擇</span>
+      <input type="file" id="musicInput" accept="audio/*" hidden>
+      <div style="margin-top:10px;max-width:280px;">
+        <label class="fld">音量：<span id="mvolLabel">18%</span></label>
+        <input type="range" id="mvol" min="0" max="60" value="18">
+      </div>
+    </div>
+    <label class="switch" style="margin-top:12px;"><input type="checkbox" id="voiceOn"> <span>加入旁白語音</span></label>
+    <div id="voiceBox" style="display:none;padding-left:52px;">
+      <span class="filebtn" id="voiceBtn">選擇旁白語音檔（mp3 / wav）</span>
+      <span class="files-pill" id="voiceName">尚未選擇</span>
+      <input type="file" id="voiceInput" accept="audio/*" hidden>
+      <div class="note">瀏覽器無法把「即時朗讀」可靠地存進影片，所以旁白請先用任一 TTS 工具把腳本轉成語音檔再上傳。
+        （例如微軟 edge-tts、OpenAI TTS、或線上 TTS 網站。）語音會從影片開頭開始播放。</div>
+    </div>
+  </div>
+
+  <!-- 5. Logo -->
+  <div class="card">
+    <h2><span class="n">5</span>Logo 浮水印（可選）</h2>
+    <label class="switch"><input type="checkbox" id="logoOn"> <span>加入 Logo 圖片</span></label>
+    <div id="logoBox" style="display:none;padding-left:52px;">
+      <span class="filebtn" id="logoBtn">選擇 Logo 圖片（建議用去背 PNG）</span>
+      <span class="files-pill" id="logoName">尚未選擇</span>
+      <input type="file" id="logoInput" accept="image/*" hidden>
+      <div class="row" style="margin-top:12px;">
+        <div class="opt">
+          <label class="fld">位置</label>
+          <select id="logoPos">
+            <option value="tr">右上角</option>
+            <option value="tl">左上角</option>
+            <option value="br">右下角</option>
+            <option value="bl">左下角</option>
+          </select>
+        </div>
+        <div class="opt">
+          <label class="fld">寬度 (px)</label>
+          <input type="number" id="logoW" min="10" max="4000" value="200">
+        </div>
+        <div class="opt">
+          <label class="fld">高度 (px)</label>
+          <input type="number" id="logoH" min="10" max="4000" value="200">
+        </div>
+      </div>
+      <label class="switch" style="margin-top:12px;"><input type="checkbox" id="logoKeep" checked> <span>保持長寬比</span></label>
+      <div class="hint" style="margin-top:4px;">尺寸以像素為單位，對應你選的畫面解析度（720p 或 1080p）。勾選「保持長寬比」時，改其中一邊會自動算另一邊。</div>
+    </div>
+  </div>
+
+  <button class="go" id="go">🎬 生成影片</button>
+
+  <div class="progress" id="progress">
+    <div class="bar"><div id="barfill"></div></div>
+    <div class="status" id="status">準備中…</div>
+    <div class="logbox" id="logbox"></div>
+  </div>
+
+  <div class="result" id="result">
+    <video id="outVideo" controls></video><br>
+    <a class="dl" id="download" download>⬇️ 下載影片</a>
+  </div>
+
+  <div class="note" style="color:var(--mut);background:transparent;border-color:var(--line);margin-top:16px;">
+    第一次使用會下載剪輯引擎（約 31 MB），需要網路且要等幾秒。之後生成都在本機進行。
+    建議用 <b>Chrome</b> 或 <b>Edge</b>。90 秒 / 1080p 可能需要數分鐘，請耐心等候。
+  </div>
+</div>
+
+<!-- 裁剪影片彈窗 -->
+<div id="trimModal" class="modal" style="display:none;">
+  <div class="modalbox">
+    <h3 style="margin:0 0 4px;font-size:16px;">✂ 裁剪影片長度</h3>
+    <div class="hint" style="margin-bottom:10px;">拖曳下方頭尾兩個藍色把手，選取要保留的片段（前後都能截）。</div>
+    <video id="trimVideo" muted playsinline></video>
+    <div class="trimbar" id="trimBar">
+      <div class="trimsel" id="trimSel"></div>
+      <div class="trimhandle" id="trimH0"></div>
+      <div class="trimhandle" id="trimH1"></div>
+    </div>
+    <div class="trimtimes" id="trimInfo">0.0s – 0.0s（共 0.0 秒）</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">
+      <button class="btn-ghost" id="trimReset">重設為全長</button>
+      <button class="btn-ghost" id="trimCancel">取消</button>
+      <button class="go" style="width:auto;padding:10px 22px;" id="trimOK">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- ffmpeg.wasm（由啟動工具下載到本機 vendor/，與頁面同源載入，最穩定） -->
+<script src="vendor/ffmpeg.js"></script>
+<script>
+/* ---------- 小工具：fetchFile / toBlobURL（自製，少一個相依） ---------- */
+async function fileToU8(file){ return new Uint8Array(await file.arrayBuffer()); }
+
+// 多個 CDN 鏡像，依序嘗試；某個卡住就換下一個
+const CDN_MIRRORS=[
+  "https://cdn.jsdelivr.net/npm/",
+  "https://fastly.jsdelivr.net/npm/",
+  "https://unpkg.com/",
+  "https://gcore.jsdelivr.net/npm/",
+];
+// 串流下載並回報進度；25 秒沒收到新資料就中止換鏡像
+async function fetchWithProgress(url, label){
+  const ctrl=new AbortController();
+  let stall=setTimeout(()=>ctrl.abort(),25000);
+  const reset=()=>{clearTimeout(stall);stall=setTimeout(()=>ctrl.abort(),25000);};
+  const r=await fetch(url,{signal:ctrl.signal});
+  if(!r.ok){clearTimeout(stall);throw new Error("HTTP "+r.status);}
+  const total=+(r.headers.get("content-length")||0);
+  const reader=r.body.getReader();
+  const chunks=[]; let got=0;
+  for(;;){
+    const {done,value}=await reader.read();
+    if(done) break;
+    chunks.push(value); got+=value.length; reset();
+    const mb=(got/1048576).toFixed(1);
+    setStatus(`下載剪輯引擎 ${label}：${mb} MB${total?" / "+(total/1048576).toFixed(0)+" MB ("+Math.round(got/total*100)+"%)":""}`);
+    if(total) setBar(2+(got/total)*4);
+  }
+  clearTimeout(stall);
+  const out=new Uint8Array(got); let off=0;
+  for(const c of chunks){out.set(c,off);off+=c.length;}
+  return out;
+}
+async function fetchBlobURL(pkgPath, type, label){
+  let lastErr;
+  for(const base of CDN_MIRRORS){
+    const url=base+pkgPath;
+    try{
+      const u8=await fetchWithProgress(url,label);
+      return URL.createObjectURL(new Blob([u8],{type}));
+    }catch(e){
+      lastErr=e;
+      log(`來源 ${base} 失敗（${e.name==="AbortError"?"逾時卡住":e.message}），改用備援…`);
+      setStatus("切換備援來源中…");
+    }
+  }
+  throw new Error("所有下載來源都失敗了，請檢查網路或稍後再試。最後錯誤："+(lastErr&&lastErr.message||lastErr));
+}
+
+/* ---------- 防呆：偵測是否用 file:// 直接開檔 ---------- */
+const IS_FILE = (location.protocol === "file:");
+function showFileWarning(){
+  if(!IS_FILE) return;
+  if(document.getElementById("fileWarn")) return;
+  const w=document.createElement("div");
+  w.id="fileWarn";
+  w.style.cssText="background:#5a1a1a;border:1px solid #a33;color:#fff;padding:14px 18px;border-radius:12px;margin-bottom:16px;font-size:14px;line-height:1.8;";
+  w.innerHTML="⚠️ <b>打開方式不對</b>：你是用「直接雙擊檔案」開啟的（網址列是 <code>檔案 C:\\…</code> 或 <code>file://</code>），這樣剪輯引擎無法運作。<br>請改用 <b>啟動工具.bat</b> 開啟，或在瀏覽器網址列輸入 <b>http://localhost:8765/</b> 後按 Enter。";
+  const wrap=document.querySelector(".wrap"); if(wrap) wrap.prepend(w);
+}
+
+/* ---------- 狀態 ---------- */
+const state = { media: [], music: null, voice: null, logo: null };
+let ffmpeg = null, ffLoaded = false;
+
+/* ---------- DOM ---------- */
+const $ = s => document.querySelector(s);
+const drop=$("#drop"), fileInput=$("#fileInput"), thumbs=$("#thumbs"), cnt=$("#cnt");
+const go=$("#go"), progress=$("#progress"), barfill=$("#barfill"), statusEl=$("#status"), logbox=$("#logbox");
+const result=$("#result"), outVideo=$("#outVideo"), download=$("#download");
+
+/* ---------- 素材上傳 ---------- */
+drop.onclick = ()=>fileInput.click();
+fileInput.onchange = e => addFiles(e.target.files);
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop", e=>{ if(e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+
+function addFiles(list){
+  for(const f of list){
+    if(f.type.startsWith("image/")||f.type.startsWith("video/")) state.media.push(f);
+  }
+  renderThumbs();
+}
+function renderThumbs(){
+  thumbs.innerHTML="";
+  state.media.forEach((f,i)=>{
+    const d=document.createElement("div"); d.className="thumb";
+    const url=URL.createObjectURL(f);
+    const isVid=f.type.startsWith("video/");
+    const el = isVid ? document.createElement("video") : document.createElement("img");
+    el.src=url; if(isVid){el.muted=true;}
+    d.appendChild(el);
+    d.insertAdjacentHTML("beforeend",
+      `<span class="idx">${i+1}</span><button class="del" title="移除">×</button>
+       <div class="mv"><button data-mv="-1">◀</button><button data-mv="1">▶</button></div>`);
+    if(isVid){
+      d.classList.add("isvideo");
+      if(f._trim) d.classList.add("trimmed");
+      const cutTxt = f._trim ? ((f._trim.end-f._trim.start).toFixed(1)+"s") : "✂";
+      d.insertAdjacentHTML("beforeend", `<div class="cut">${cutTxt}</div>`);
+      d.addEventListener("click",(ev)=>{ if(ev.target.closest("button"))return; openTrim(i); });
+    }
+    d.querySelector(".del").onclick=(ev)=>{ev.stopPropagation();state.media.splice(i,1);renderThumbs();};
+    d.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{
+      const j=i+parseInt(b.dataset.mv); if(j<0||j>=state.media.length)return;
+      [state.media[i],state.media[j]]=[state.media[j],state.media[i]]; renderThumbs();
+    });
+    thumbs.appendChild(d);
+  });
+  cnt.textContent = state.media.length ? `已選 ${state.media.length} 個` : "";
+}
+
+/* ---------- 聲音開關 ---------- */
+$("#musicOn").onchange=e=>$("#musicBox").style.display=e.target.checked?"block":"none";
+$("#voiceOn").onchange=e=>$("#voiceBox").style.display=e.target.checked?"block":"none";
+$("#musicBtn").onclick=()=>$("#musicInput").click();
+$("#voiceBtn").onclick=()=>$("#voiceInput").click();
+$("#musicInput").onchange=e=>{state.music=e.target.files[0]||null;$("#musicName").textContent=state.music?state.music.name:"尚未選擇";};
+$("#voiceInput").onchange=e=>{state.voice=e.target.files[0]||null;$("#voiceName").textContent=state.voice?state.voice.name:"尚未選擇";};
+$("#mvol").oninput=e=>$("#mvolLabel").textContent=e.target.value+"%";
+$("#boxAlpha").oninput=e=>$("#boxAlphaLabel").textContent=e.target.value+"%";
+$("#strokeW").oninput=e=>$("#strokeWLabel").textContent=e.target.value+"%";
+
+/* ---------- Logo ---------- */
+$("#logoOn").onchange=e=>$("#logoBox").style.display=e.target.checked?"block":"none";
+$("#logoBtn").onclick=()=>$("#logoInput").click();
+let logoAspect=1;
+$("#logoInput").onchange=e=>{
+  state.logo=e.target.files[0]||null;
+  $("#logoName").textContent=state.logo?state.logo.name:"尚未選擇";
+  if(state.logo){
+    const img=new Image();
+    img.onload=()=>{ logoAspect=(img.naturalWidth/img.naturalHeight)||1;
+      if($("#logoKeep").checked) $("#logoH").value=Math.max(1,Math.round((+$("#logoW").value)/logoAspect)); };
+    img.src=URL.createObjectURL(state.logo);
+  }
+};
+$("#logoW").oninput=()=>{ if($("#logoKeep").checked) $("#logoH").value=Math.max(1,Math.round((+$("#logoW").value)/logoAspect)); };
+$("#logoH").oninput=()=>{ if($("#logoKeep").checked) $("#logoW").value=Math.max(1,Math.round((+$("#logoH").value)*logoAspect)); };
+$("#logoKeep").onchange=()=>{ if($("#logoKeep").checked) $("#logoH").value=Math.max(1,Math.round((+$("#logoW").value)/logoAspect)); };
+
+/* ---------- 影片裁剪彈窗 ---------- */
+let trimState=null;
+function openTrim(i){
+  const media=state.media[i];
+  if(!media || !media.type.startsWith("video/")) return;
+  const v=$("#trimVideo");
+  v.src=URL.createObjectURL(media);
+  v.onloadedmetadata=()=>{
+    const dur=v.duration||0;
+    const tr=media._trim||{start:0,end:dur};
+    trimState={index:i, dur, start:Math.max(0,Math.min(tr.start,dur)), end:Math.min(dur,tr.end||dur)};
+    updateTrimUI();
+    try{ v.currentTime=trimState.start; }catch(e){}
+  };
+  $("#trimModal").style.display="flex";
+}
+function updateTrimUI(){
+  if(!trimState) return;
+  const {dur,start,end}=trimState;
+  const p0=dur?start/dur*100:0, p1=dur?end/dur*100:100;
+  $("#trimH0").style.left=p0+"%";
+  $("#trimH1").style.left=p1+"%";
+  const sel=$("#trimSel"); sel.style.left=p0+"%"; sel.style.width=(p1-p0)+"%";
+  $("#trimInfo").textContent=`${start.toFixed(1)}s – ${end.toFixed(1)}s（共 ${(end-start).toFixed(1)} 秒）`;
+}
+function trimDrag(which, e0){
+  e0.preventDefault();
+  const bar=$("#trimBar");
+  const move=(e)=>{
+    const r=bar.getBoundingClientRect();
+    const cx=(e.clientX!=null)?e.clientX:(e.touches&&e.touches[0]?e.touches[0].clientX:0);
+    const x=Math.min(r.width,Math.max(0,cx-r.left));
+    const t=trimState.dur*(x/(r.width||1));
+    if(which===0){ trimState.start=Math.max(0, Math.min(t, trimState.end-0.3)); }
+    else { trimState.end=Math.min(trimState.dur, Math.max(t, trimState.start+0.3)); }
+    try{ $("#trimVideo").currentTime = (which===0?trimState.start:trimState.end); }catch(_){}
+    updateTrimUI();
+  };
+  const up=()=>{ document.removeEventListener("pointermove",move); document.removeEventListener("pointerup",up); };
+  document.addEventListener("pointermove",move); document.addEventListener("pointerup",up);
+}
+$("#trimH0").addEventListener("pointerdown",e=>trimDrag(0,e));
+$("#trimH1").addEventListener("pointerdown",e=>trimDrag(1,e));
+$("#trimReset").onclick=()=>{ if(trimState){ trimState.start=0; trimState.end=trimState.dur; updateTrimUI(); try{$("#trimVideo").currentTime=0;}catch(e){} } };
+$("#trimCancel").onclick=closeTrim;
+$("#trimOK").onclick=()=>{
+  if(trimState){
+    const m=state.media[trimState.index];
+    if(trimState.end-trimState.start < trimState.dur-0.05) m._trim={start:+trimState.start.toFixed(2), end:+trimState.end.toFixed(2)};
+    else delete m._trim;
+  }
+  closeTrim();
+};
+function closeTrim(){
+  $("#trimModal").style.display="none";
+  const v=$("#trimVideo"); try{ v.pause(); v.removeAttribute("src"); v.load(); }catch(e){}
+  trimState=null; renderThumbs();
+}
+
+/* ---------- 字幕模式切換 ---------- */
+function updateSubMode(){
+  const tl=$("#subMode").value==="timeline";
+  $("#hintAuto").style.display=tl?"none":"block";
+  $("#hintTimeline").style.display=tl?"block":"none";
+  $("#subs").placeholder = tl
+    ? "00:02  早餐要均衡飲食  2.6\n00:05  蔬菜水果蛋都吃  2.7\n00:09  晚上來點優格水果  3"
+    : "例如：\n全新 2026 系列登場\n限時 8 折優惠\n立即選購 shop.example.com";
+}
+$("#subMode").onchange=updateSubMode;
+updateSubMode();
+showFileWarning();
+
+/* ---------- 時間軸字幕解析 ---------- */
+function parseTime(s){
+  s=String(s).trim();
+  if(s.includes(":")){ const p=s.split(":").map(Number);
+    return p.length===2 ? p[0]*60+p[1] : p[0]*3600+p[1]*60+(p[2]||0); }
+  return parseFloat(s);
+}
+function parseTimelineSubs(text){
+  const out=[];
+  for(const raw of text.replace(/\r/g,"").split("\n")){
+    const line=raw.trim(); if(!line) continue;
+    let start, dur=null, txt="";
+    if(line.includes("|")){
+      const p=line.split("|").map(x=>x.trim());
+      start=parseTime(p[0]); txt=p[1]||""; if(p[2]) dur=parseFloat(p[2]);
+    }else{
+      const m=line.match(/^(\d+(?::\d+){0,2}(?:\.\d+)?)\s+(.*?)(?:\s+(\d+(?:\.\d+)?)\s*[sS秒]?)?$/);
+      if(!m) continue;
+      start=parseTime(m[1]); txt=(m[2]||"").trim(); if(m[3]) dur=parseFloat(m[3]);
+    }
+    if(isNaN(start) || !txt) continue;
+    out.push({start, dur, text:txt});
+  }
+  out.sort((a,b)=>a.start-b.start);
+  for(let i=0;i<out.length;i++){
+    if(out[i].dur==null || isNaN(out[i].dur)){
+      const nx=out[i+1]; out[i].dur = nx ? Math.max(1, nx.start-out[i].start) : 3;
+    }
+    out[i].end=out[i].start+out[i].dur;
+  }
+  return out;
+}
+
+/* ---------- 字幕 → Canvas 透明 PNG ---------- */
+function wrapLines(ctx, text, maxW){
+  const lines=[];
+  for(const para of text.split("\n")){
+    if(!para){lines.push("");continue;}
+    let line="";
+    const tokens = para.split(/(\s+)/); // 保留空白
+    for(const tk of tokens){
+      // 對中文等無空白語言逐字處理
+      const units = /\s/.test(tk) ? [tk] : Array.from(tk);
+      for(const u of units){
+        const test=line+u;
+        if(ctx.measureText(test).width>maxW && line.trim()){ lines.push(line.trim()); line=/\s/.test(u)?"":u; }
+        else line=test;
+      }
+    }
+    if(line.trim()) lines.push(line.trim());
+  }
+  return lines.length?lines:[""];
+}
+function hexA(hex, a){
+  hex=(hex||"#000000").replace("#","");
+  if(hex.length===3) hex=hex.split("").map(c=>c+c).join("");
+  const r=parseInt(hex.slice(0,2),16), g=parseInt(hex.slice(2,4),16), b=parseInt(hex.slice(4,6),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function getSubStyle(){
+  return {
+    box:        $("#boxOn")?$("#boxOn").checked:true,
+    boxColor:   $("#boxColor")?$("#boxColor").value:"#000000",
+    boxAlpha:   $("#boxAlpha")?(+$("#boxAlpha").value)/100:0.55,
+    fontColor:  $("#fontColor")?$("#fontColor").value:"#ffffff",
+    strokeColor:$("#strokeColor")?$("#strokeColor").value:"#000000",
+    strokeFrac: $("#strokeW")?(+$("#strokeW").value)/100:0.14,
+  };
+}
+async function makeSubPng(text, W, H, portrait){
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+  const ctx=cv.getContext("2d");
+  if(!text || !text.trim()) return null;
+  const st=getSubStyle();
+  const fs = Math.round(portrait ? H*0.046 : H*0.062);
+  ctx.font = `700 ${fs}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`;
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  const maxW = W*0.86;
+  const lines = wrapLines(ctx, text.trim(), maxW);
+  const lh = fs*1.32;
+  const cx = W/2;
+  const blockH = lines.length*lh;
+  let cy = (portrait ? H*0.80 : H*0.84) - blockH/2 + lh/2;
+  // 底色框（可關閉、可調色與透明度）
+  if(st.box && st.boxAlpha>0){
+    let widest=0; lines.forEach(l=>widest=Math.max(widest,ctx.measureText(l).width));
+    const padX=fs*0.6, padY=fs*0.4;
+    const bx=cx-widest/2-padX, by=cy-lh/2-padY, bw=widest+padX*2, bh=blockH+padY*2;
+    roundRect(ctx,bx,by,bw,bh,fs*0.3); ctx.fillStyle=hexA(st.boxColor,st.boxAlpha); ctx.fill();
+  }
+  // 文字（可調邊框顏色/粗細與字體顏色）
+  ctx.lineJoin="round"; ctx.strokeStyle=st.strokeColor; ctx.lineWidth=fs*st.strokeFrac;
+  ctx.fillStyle=st.fontColor;
+  for(const l of lines){ if(ctx.lineWidth>0) ctx.strokeText(l,cx,cy); ctx.fillText(l,cx,cy); cy+=lh; }
+  const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+/* ---------- 載入 ffmpeg ---------- */
+function log(msg){ logbox.style.display="block"; logbox.textContent=(logbox.textContent+"\n"+msg).split("\n").slice(-200).join("\n"); logbox.scrollTop=logbox.scrollHeight; }
+function setStatus(s){ statusEl.textContent=s; }
+function setBar(p){ barfill.style.width=Math.max(0,Math.min(100,p))+"%"; }
+
+async function loadFF(){
+  if(ffLoaded) return;
+  const NS = window.FFmpegWASM || window.FFmpeg;
+  if(!NS || !NS.FFmpeg) throw new Error("找不到 ffmpeg 程式庫，請確認網路連線後重新整理。");
+  ffmpeg = new NS.FFmpeg();
+  ffmpeg.on("log", ({message})=>log(message));
+  setStatus("正在啟動剪輯引擎…");
+  const here=location.href;
+  const abs = p => new URL(p, here).href;
+  // 先試 UMD 核心；若這版 worker 用 ESM 匯入(會出現 Cannot find module)，
+  // 自動改用 ESM 核心。兩種核心啟動工具都已下載到本機 vendor/。
+  try{
+    await ffmpeg.load({ coreURL: abs("vendor/ffmpeg-core.js"), wasmURL: abs("vendor/ffmpeg-core.wasm") });
+  }catch(e){
+    log("UMD 核心載入失敗，改用 ESM 版本…（"+(e&&e.message||e)+"）");
+    setStatus("改用 ESM 核心啟動…");
+    ffmpeg = new NS.FFmpeg();
+    ffmpeg.on("log", ({message})=>log(message));
+    await ffmpeg.load({ coreURL: abs("vendor/esm/ffmpeg-core.js"), wasmURL: abs("vendor/esm/ffmpeg-core.wasm") });
+  }
+  ffLoaded=true;
+}
+
+/* ---------- 主流程 ---------- */
+const TRANS=["fade","slideleft","wipeleft","dissolve","circleopen"];
+go.onclick = async ()=>{
+  try{
+    if(IS_FILE){
+      showFileWarning();
+      alert("打開方式不對：請不要直接雙擊這個 html。\n\n請改用『啟動工具.bat』開啟，或在瀏覽器網址列輸入 http://localhost:8765/ 後按 Enter，網址列要顯示 localhost:8765 才正確。");
+      return;
+    }
+    if(!state.media.length){ alert("請先上傳至少一個圖片或影片素材。"); return; }
+    go.disabled=true; result.style.display="none"; progress.style.display="block";
+    logbox.textContent=""; setBar(2); setStatus("初始化…");
+
+    await loadFF();
+
+    // 規格
+    const aspect=document.querySelector('input[name=aspect]:checked').value;
+    const durSel=document.querySelector('input[name=dur]:checked').value;
+    const total = durSel==="custom" ? 0 : parseInt(durSel); // 自訂模式不用總長，依素材自身長度
+    const q=parseInt($("#quality").value);
+    let W,H;
+    if(aspect==="9:16"){ [W,H]= q===1080?[1080,1920]:[720,1280]; }
+    else if(aspect==="1:1"){ [W,H]= q===1080?[1080,1080]:[720,720]; }
+    else { [W,H]= q===1080?[1920,1080]:[1280,720]; }
+    const portrait = H>=W;
+    const transSel=$("#trans").value;
+    const motionOn=$("#motion").value==="on";
+    const FPS=30;
+
+    const subMode=$("#subMode").value;
+    let subLines=[], timeSubs=[], sceneCount;
+    if(subMode==="timeline"){
+      timeSubs=parseTimelineSubs($("#subs").value);
+      sceneCount=Math.max(state.media.length, 1);
+    }else{
+      subLines=$("#subs").value.replace(/\r/g,"").split("\n");
+      while(subLines.length && !subLines[subLines.length-1].trim()) subLines.pop();
+      sceneCount=Math.max(state.media.length, subLines.length, 1);
+    }
+    // 「自訂」＝把素材自身長度串起來（影片用剪輯後長度、圖片用指定秒數）
+    const naturalMode = (durSel==="custom");
+    if(naturalMode){
+      // 先把所有影片的原始長度讀進來
+      await Promise.all(state.media.filter(m=>m.type.startsWith("video/") && !m._dur).map(m=>new Promise(res=>{
+        const v=document.createElement("video"); v.preload="metadata"; v.muted=true;
+        v.onloadedmetadata=()=>{ m._dur=v.duration||4; res(); };
+        v.onerror=()=>{ m._dur=4; res(); };
+        v.src=URL.createObjectURL(m);
+      })));
+    }
+    const perImage = 3; // 自訂模式下，圖片預設秒數（影片一律用自身/剪輯後長度）
+    const durs=new Array(sceneCount).fill(null);
+    if(naturalMode){
+      for(let i=0;i<sceneCount;i++){
+        const m=state.media[i % state.media.length];
+        if(m.type.startsWith("video/")){
+          const tr=m._trim;
+          const len=(tr && (tr.end-tr.start)>=0.3) ? (tr.end-tr.start) : (m._dur||4);
+          durs[i]=+len.toFixed(2);
+        } else durs[i]=+perImage.toFixed(2);
+      }
+    } else {
+      let fixedSum=0, flexN=0;
+      for(let i=0;i<sceneCount;i++){
+        const m=state.media[i % state.media.length];
+        const tr=m._trim;
+        if(m.type.startsWith("video/") && tr && (tr.end-tr.start)>=0.3){ durs[i]=+(tr.end-tr.start).toFixed(2); fixedSum+=durs[i]; }
+        else flexN++;
+      }
+      const flexEach = flexN>0 ? Math.max(1.2, (total-fixedSum)/flexN) : 0;
+      for(let i=0;i<sceneCount;i++) if(durs[i]==null) durs[i]=+flexEach.toFixed(2);
+    }
+    const minDur=Math.min(...durs);
+    const d=Math.max(0.15, Math.min(0.5, minDur*0.35)); // 轉場秒數（須小於最短畫面）
+
+    log(`規格 ${aspect} ${W}x${H} / 總長約 ${durs.reduce((a,b)=>a+b,0).toFixed(1)}s / ${sceneCount} 個畫面 / 轉場 ${d.toFixed(2)}s`);
+
+    const FS = ffmpeg;
+    async function safeDel(n){ try{await FS.deleteFile(n);}catch(e){} }
+
+    // 1) 逐段渲染
+    const segFiles=[];
+    for(let i=0;i<sceneCount;i++){
+      setStatus(`處理第 ${i+1}/${sceneCount} 個畫面…`); setBar(5+ (i/sceneCount)*55);
+      const media=state.media[i % state.media.length];
+      const isVid=media.type.startsWith("video/");
+      const ext=isVid?"mp4":"img";
+      const inName=`in_${i}.${ext}`;
+      await FS.writeFile(inName, await fileToU8(media));
+
+      const subText = subMode==="timeline" ? "" : (subLines[i]||"");
+      const png=await makeSubPng(subText, W, H, portrait);
+      const hasSub=!!png;
+      if(hasSub) await FS.writeFile(`sub_${i}.png`, png);
+
+      const durI=durs[i];
+      const framesI=Math.round(durI*FPS);
+      const seg=`seg_${i}.mp4`;
+      let args;
+      const scaleCrop=`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+      if(isVid){
+        const tr=media._trim;
+        const trimmed = tr && (tr.end-tr.start)>=0.3;
+        // 有裁剪：從裁剪起點取 durI 秒（durI=裁剪長度）；無裁剪：循環填滿 durI 秒
+        const inOpts = trimmed ? ["-ss",`${tr.start}`,"-i",inName] : ["-stream_loop","-1","-i",inName];
+        const base=`[0:v]${scaleCrop},setsar=1,fps=${FPS}[bg]`;
+        const fc = hasSub ? `${base};[bg][1:v]overlay=0:0[v]` : `[0:v]${scaleCrop},setsar=1,fps=${FPS}[v]`;
+        args=[...inOpts];
+        if(hasSub) args.push("-i",`sub_${i}.png`);
+        args.push("-filter_complex",fc,"-map","[v]","-an","-t",`${durI}`,"-r",`${FPS}`,
+          "-pix_fmt","yuv420p","-c:v","libx264","-preset","ultrafast","-crf","26",seg);
+      } else {
+        const kb = motionOn
+          ? `,zoompan=z='min(1+0.0006*on,1.22)':d=${framesI}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=${FPS}`
+          : `,fps=${FPS}`;
+        const base=`[0:v]${scaleCrop}${kb},setsar=1[bg]`;
+        const fc = hasSub ? `${base};[bg][1:v]overlay=0:0[v]` : `[0:v]${scaleCrop}${kb},setsar=1[v]`;
+        args=["-loop","1","-i",inName];
+        if(hasSub) args.push("-i",`sub_${i}.png`);
+        args.push("-filter_complex",fc,"-map","[v]","-t",`${durI}`,"-r",`${FPS}`,
+          "-pix_fmt","yuv420p","-c:v","libx264","-preset","ultrafast","-crf","26",seg);
+      }
+      await FS.exec(args);
+      segFiles.push(seg);
+      await safeDel(inName); if(hasSub) await safeDel(`sub_${i}.png`);
+    }
+
+    // 2) 轉場串接（兩兩 xfade）
+    let videoFile=segFiles[0];
+    let curLen=durs[0];
+    for(let i=1;i<segFiles.length;i++){
+      setStatus(`套用轉場 ${i}/${segFiles.length-1}…`); setBar(60+(i/segFiles.length)*20);
+      const ttype = transSel==="random" ? TRANS[(i-1)%TRANS.length] : transSel;
+      const off=Math.max(0,(curLen-d)).toFixed(3);
+      const outF=`mrg_${i}.mp4`;
+      await FS.exec(["-i",videoFile,"-i",segFiles[i],"-filter_complex",
+        `[0:v][1:v]xfade=transition=${ttype}:duration=${d}:offset=${off}`,
+        "-r",`${FPS}`,"-pix_fmt","yuv420p","-c:v","libx264","-preset","ultrafast","-crf","26",outF]);
+      if(i>1) await safeDel(videoFile);
+      await safeDel(segFiles[i]);
+      videoFile=outF;
+      curLen = curLen + durs[i] - d;
+    }
+
+    // 2.5) 自訂時間軸字幕：在最終影片上依指定時間疊字
+    if(subMode==="timeline" && timeSubs.length){
+      setStatus("加上時間軸字幕…"); setBar(80);
+      const inputs=["-i",videoFile]; const filt=[]; let lab="0:v"; let k=1;
+      for(const s of timeSubs){
+        if(s.start>=curLen) continue;
+        const png=await makeSubPng(s.text, W, H, portrait);
+        if(!png) continue;
+        const nm=`tsub_${k}.png`; await FS.writeFile(nm, png); inputs.push("-i",nm);
+        const end=Math.min(curLen, s.end);
+        const out=`tv${k}`;
+        filt.push(`[${lab}][${k}:v]overlay=0:0:enable='between(t,${s.start.toFixed(2)},${end.toFixed(2)})'[${out}]`);
+        lab=out; k++;
+      }
+      if(filt.length){
+        await FS.exec([...inputs,"-filter_complex",filt.join(";"),"-map",`[${lab}]`,
+          "-r",`${FPS}`,"-pix_fmt","yuv420p","-c:v","libx264","-preset","ultrafast","-crf","26","subbed.mp4"]);
+        await safeDel(videoFile);
+        videoFile="subbed.mp4";
+        for(let j=1;j<k;j++) await safeDel(`tsub_${j}.png`);
+      }
+    }
+
+    // 2.8) Logo 浮水印（疊在指定角落，可調尺寸）
+    if($("#logoOn").checked && state.logo){
+      setStatus("加上 Logo…"); setBar(82);
+      await FS.writeFile("logo_in", await fileToU8(state.logo));
+      const keep=$("#logoKeep").checked;
+      const lw=Math.max(10, Math.round(+$("#logoW").value));
+      const lh=Math.max(10, Math.round(+$("#logoH").value));
+      const scaleExpr = keep ? `scale=${lw}:-1` : `scale=${lw}:${lh}`;
+      const m=Math.round(W*0.03);
+      const pos=$("#logoPos").value;
+      const xexpr = (pos==="tr"||pos==="br") ? `main_w-overlay_w-${m}` : `${m}`;
+      const yexpr = (pos==="bl"||pos==="br") ? `main_h-overlay_h-${m}` : `${m}`;
+      await FS.exec(["-i",videoFile,"-i","logo_in","-filter_complex",
+        `[1:v]${scaleExpr}[lg];[0:v][lg]overlay=x='${xexpr}':y='${yexpr}'[v]`,
+        "-map","[v]","-an","-r",`${FPS}`,"-pix_fmt","yuv420p","-c:v","libx264","-preset","ultrafast","-crf","26","logoed.mp4"]);
+      await safeDel(videoFile);
+      videoFile="logoed.mp4";
+    }
+
+    // 3) 聲音
+    const wantMusic=$("#musicOn").checked && state.music;
+    const wantVoice=$("#voiceOn").checked && state.voice;
+    let finalFile=videoFile;
+    if(wantMusic || wantVoice){
+      setStatus("混音中…"); setBar(84);
+      const total2=curLen;
+      const inputs=["-i",videoFile]; const filt=[]; const labels=[]; let idx=1;
+      if(wantMusic){
+        const mvol=(+$("#mvol").value/100).toFixed(2);
+        await FS.writeFile("music_in", await fileToU8(state.music)); inputs.push("-stream_loop","-1","-i","music_in");
+        const fout=Math.max(0,total2-1.5).toFixed(2);
+        filt.push(`[${idx}:a]atrim=0:${total2.toFixed(3)},asetpts=PTS-STARTPTS,volume=${mvol},afade=t=in:st=0:d=1,afade=t=out:st=${fout}:d=1.5[bgm]`);
+        labels.push("[bgm]"); idx++;
+      }
+      if(wantVoice){
+        await FS.writeFile("voice_in", await fileToU8(state.voice)); inputs.push("-i","voice_in");
+        filt.push(`[${idx}:a]adelay=0|0,volume=1.0[vo]`); labels.push("[vo]"); idx++;
+      }
+      let amap;
+      if(labels.length===1){ filt.push(`${labels[0]}aresample=44100[aout]`); amap="[aout]"; }
+      else { filt.push(`${labels.join("")}amix=inputs=${labels.length}:duration=longest:normalize=0[aout]`); amap="[aout]"; }
+      await FS.exec([...inputs,"-filter_complex",filt.join(";"),
+        "-map","0:v","-map",amap,"-c:v","copy","-c:a","aac","-b:a","192k","-shortest","final.mp4"]);
+      finalFile="final.mp4";
+    }
+
+    // 4) 輸出
+    setStatus("輸出中…"); setBar(96);
+    const data=await FS.readFile(finalFile);
+    const blob=new Blob([data.buffer],{type:"video/mp4"});
+    const url=URL.createObjectURL(blob);
+    outVideo.src=url; download.href=url;
+    download.download=`影片_${aspect.replace(":","x")}_${total}s.mp4`;
+    result.style.display="block"; setBar(100); setStatus("✅ 完成！");
+    result.scrollIntoView({behavior:"smooth"});
+  }catch(err){
+    console.error(err); setStatus("❌ 發生錯誤："+(err.message||err)); log("ERROR: "+(err.stack||err));
+    alert("生成失敗："+(err.message||err)+"\n\n可在下方記錄查看細節。常見原因：素材太大／太長導致記憶體不足，可改用 720p 或縮短長度。");
+  }finally{
+    go.disabled=false;
+  }
+};
+</script>
+</body>
+</html>
